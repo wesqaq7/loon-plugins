@@ -1,0 +1,201 @@
+#!name=豆瓣去广告
+#!desc=豆瓣去广告：拦截广告 SDK 域名 + MITM 拦截开屏
+#!author=Muse
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/14/0e/18/140e18f7-5ee8-c1a5-a4af-7354c60ed86c/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg
+
+# 豆瓣去广告 — 合并版（2026-12-25，11:40 修复版）
+# [Rule] 拦豆瓣自有广告域名与第三方广告 SDK；
+# [Rewrite]+[MITM] 去开屏（api.douban.com）与电影板块市场接口（m.douban.com）。
+#
+# 2026-12-25 11:35 真机验证：详情页白屏（已修复）：
+# 用户点进《梦响年代》详情页，头部（片名、评分、海报）正常，下方正文全空白。
+# 请求记录显示：详情页正文要调的那批 frodo.douban.com 接口一个都没成功，
+# 全部在握手到一半被豆瓣自己掐断（“H2 MITM canceled，Client disconnected
+# before TLS handshake completed”），另有 erebor.douban.com 被本插件 DNS 拒绝 3 次。
+# 关掉本插件后详情页恢复正常，坐实是插件的问题。根因是 MITM frodo.douban.com：
+# 豆瓣 App 对 frodo 的 H2 连接在 MITM 下握手失败、客户端主动断开，正文接口
+# 全灭，只剩头部两个 HTTP/1.1 请求能通。
+# 修复：把 frodo.douban.com 移出 [MITM]，并删掉依赖它才能生效的 5 条 [Rewrite]
+# （feed_ad、movie/ad、home_banner、found_words、movie/banner）。代价是信息流、
+# 电影板块、首页横幅、搜索填充词这几处广告接口再也拦不到了，只能靠 [Rule] 的
+# 域名级拦截。erebor.douban.com 的 DNS 拦截保留（证据指向的是 frodo 的 MITM，
+# 不是 erebor；如修复后详情页还白屏，再把 erebor 也放掉）。
+# 教训：第一方业务域名不要轻易进 MITM——App 对自家主接口可能有 H2/证书层面的
+# 校验，MITM 一上就断；MITM 只留给开屏这种独立接口域名（api.douban.com）。
+#
+# 豆瓣是什么（2026-12-25 核查）：
+# 豆瓣，一个有趣多元的文化生活社区，书影音小组社区 App，官网 douban.com。
+# iOS App Store id 907002334，Bundle ID com.douban.frodo，最新版 7.140.0；
+# 安卓包名 com.douban.frodo；
+# 开发商 北京豆网科技有限公司（Beijing Douwang Technology Company Limited）。
+#
+# 拦截依据：
+# 1. fmz200/wool_scripts 的 Loon/plugin/blockAds.plugin（2026-12-20 版，8664 行）
+#    “豆瓣”条目原样采用：[Rule] 段 2 个域名，[Rewrite] 段 5 条规则。
+#    原条目：https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/plugin/blockAds.plugin
+# 2. 可莉（lodepuly）DouBan_remove_ads.plugin（2024-08-13 版），全文取自 Wayback Machine
+#    2024-08-16 快照（原 GitLab 项目现已无法访问）：
+#    https://web.archive.org/web/20240816190159/https://gitlab.com/lodepuly/vpn_tool/-/raw/master/Tool/Loon/Plugin/DouBan_remove_ads.plugin
+#    该插件的 [Rewrite] 6 条（开屏、信息流、电影板块、首页横幅、搜索填充词）与
+#    [Rule] 的腾讯优量汇、快手联盟、穿山甲 SDK 域名段原样采用。
+# 3. honue/rules 的 Loon/plugin/Douban.plugin（豆瓣开屏广告屏蔽）佐证开屏接口：
+#    ^https?://api.douban.com/v2/app_ads.+ reject，MITM 主机 api.douban.com；
+#    并列出开屏子路径 /v2/app_ads/splash_preload 与 /v2/app_ads/splash_show。
+#    https://raw.githubusercontent.com/honue/rules/master/Loon/plugin/Douban.plugin
+# 4. GKD 订阅证实 App 内确实有广告：gkd-kit/subscription 的 com.douban.frodo 有
+#    “剧照广告”“信息流广告”（首页动态/推荐、小组讨论列表、帖子底部）、“卡片广告”
+#    （书影音卡片）、“搜索页/帖子内容与评论区中间的卡片式广告”。GKD 规则是安卓无障碍
+#    点击关闭按钮，不是网络拦截，只作为“广告真实存在”的旁证；本插件的域名与接口
+#    另有来源（第 1、2 条）。
+# 5. LINUX DO 讨论佐证：豆瓣开屏走分流/重写拦截，
+#    ^https?://api.douban.com/(v2/app_ads|b.*/common_ads?.*) url reject-dict；
+#    并称豆瓣的广告基本上是腾讯、京东等第三方 SDK（与第 2 条的 SDK 域名段一致）。
+#
+# 覆盖范围（2026-12-25 11:40 修复后）：
+# - 开屏广告：api.douban.com/v\d/app_ads/ 直接返回空 JSON 200
+#   （含 splash_preload、splash_show 子路径）。
+# - 通用广告：api.douban.com/b.*/common_ads? 直接返回空 JSON 200。
+# - 电影板块市场接口：m.douban.com/rexxar/api/v\d/market/products/ 直接返回空 JSON 200。
+# - 广告图片：img\d.doubanio.com/view/dale-online/dale_ad/ 直接返回 404。
+# - 第三方广告 SDK 请求：腾讯优量汇、快手联盟、穿山甲（字节）域名直接拒绝。
+# - 豆瓣自有广告域名 erebor.douban.com、ad.doubanio.com 直接拒绝。
+#
+# 安全边界（只拦广告，正常功能一律不动）：
+# - [Rule] 只拦豆瓣自有广告域名（erebor.douban.com、ad.doubanio.com）与
+#   第三方广告 SDK 域名，不碰 api.douban.com、frodo.douban.com、m.douban.com
+#   等业务域名本身（api.douban.com 与 m.douban.com 只在 [Rewrite] 里按广告路径精确拦截）。
+# - [Rewrite] 全部精确到完整广告接口路径，不会命中同一域名下的书影音、小组、
+#   浏览、发帖等正常接口。
+# - frodo.douban.com 不在 [MITM] 里（2026-12-25 11:35 详情页白屏的教训）：
+#   书影音详情页的正文接口全走 frodo，MITM 会让它的 H2 连接握手失败。
+# - 本插件不碰会员（不解锁会员），不登录任何账号，不做付费或改账号的操作。
+# - Kelee 原插件里注释标明误杀的两条（mazu.m.qq.com、qzonestyle.gtimg.cn）
+#   未收录；腾讯短链域名 l.qq.com 未收录（共用功能域名，点开他人分享的腾讯短链会受影响，
+#   宁可不收）；友盟、Bugly、腾讯推送（TPNS）、信标/埋点等统计、推送、崩溃上报类
+#   域名未收录（与去广告无关）；HTTPDNS 解析 IP 未收录。
+#
+# 未覆盖（未编造，如实说明）：
+# - 信息流、电影板块、首页横幅、搜索填充词广告（2026-12-25 11:40 起不再拦截）：
+#   它们全走 frodo.douban.com，MITM 这个域名会让书影音详情页白屏（H2 握手失败），
+#   已把 frodo 移出 [MITM] 并删掉对应的 5 条 [Rewrite]。想去这几处只能接受
+#   详情页白屏的风险，或等豆瓣改接口。
+# - fmz200 的 README 明确写着：豆瓣（信息流）是“已知不能或不能完全去广告”的 App。
+# - 剧照广告、卡片广告等 GKD 靠点击关闭按钮处理的部分，无网络接口来源，
+#   纯规则拦不到；想去掉只能靠 GKD / 李跳跳类点击跳过工具。
+# - 第三方 SDK 的新域名、豆瓣自有广告的新接口：公开条目是 2024-08 的快照与
+#   2026-12-20 的 fmz200 版，App 更新后接口可能已变，未收录。
+# - 统计/推送/崩溃上报类未拦，与去广告无关。
+#
+# 风险（实话实说）：
+# - 2026-12-25 11:35 已验证：MITM frodo.douban.com 会让书影音详情页白屏，
+#   本版已移除。如本版装上后仍有页面打不开/加载异常，先在 Loon 里关掉本插件再试，
+#   并把现象发给助手，可能是 erebor.douban.com 的 DNS 拦截也要放掉。
+# - 可莉原插件的描述明确写着“此插件需要 IPA 签名方可使用，App Store 用户请勿使用
+#   此插件”——即完整版去广告可能需要重签名的 IPA 才能生效；App Store 版上
+#   MITM 部分能否生效未经证实（豆瓣可能有证书钉扎）。如 MITM 失效，开屏与
+#   信息流接口拦不住，纯规则部分（第三方 SDK 域名）仍可用。
+# - 开屏可能已缓存到本地：装插件后需把 App 从后台彻底划掉再冷启动，
+#   否则缓存的开屏还会再出现一次。
+# - App 更新后可能加证书钉扎导致 MITM 失效。
+#
+# 说明：本插件没有 [Script] 段——全部开屏与广告接口都由请求侧拒绝处理
+# （空 JSON 200 或 404），无需响应改写脚本。新语法 response … then script(…)
+# 在本机 Loon（3.5.5 / 1037）的校验器上不被接受（报“不支持 action script”，
+# 阿里巴巴/堆糖合并版已验证过这个坑），[Rewrite] 里只写 reject 类规则。
+
+[Rule]
+# 一、豆瓣自有广告域名（fmz200 豆瓣条目原样采用）
+DOMAIN-SUFFIX, erebor.douban.com, REJECT
+DOMAIN-SUFFIX, ad.doubanio.com, REJECT
+
+# 二、腾讯优量汇（Kelee DouBan_remove_ads.plugin [Rule] 段原样采用；注释标明误杀的 mazu.m.qq.com、qzonestyle.gtimg.cn 未收录）
+DOMAIN, adsmind.gdtimg.com, REJECT
+DOMAIN, adsmind.ugdtimg.com, REJECT
+DOMAIN, c2.gdt.qq.com, REJECT
+DOMAIN, mi.gdt.qq.com, REJECT
+DOMAIN, pgdt.gtimg.cn, REJECT
+DOMAIN, pgdt.ugdtimg.com, REJECT
+DOMAIN, qzs.gdtimg.com, REJECT
+DOMAIN, qzs.qq.com, REJECT
+DOMAIN, sdk.e.qq.com, REJECT
+DOMAIN, sdkconfig.video.qq.com, REJECT
+DOMAIN, t.gdt.qq.com, REJECT
+DOMAIN, tmead.y.qq.com, REJECT
+DOMAIN, tmeadbak.y.qq.com, REJECT
+DOMAIN, tmeadcomm.y.qq.com, REJECT
+DOMAIN, v.gdt.qq.com, REJECT
+DOMAIN, v2.gdt.qq.com, REJECT
+DOMAIN, win.gdt.qq.com, REJECT
+DOMAIN, wup.imtt.qq.com, REJECT
+DOMAIN-SUFFIX, gdt.qq.com, REJECT
+DOMAIN-SUFFIX, ugdtimg.com, REJECT
+
+# 三、快手联盟（Kelee 同上）
+DOMAIN, gdfp.gifshow.com, REJECT
+DOMAIN, open.e.kuaishou.com, REJECT
+DOMAIN-SUFFIX, adukwai.com, REJECT
+
+# 四、字节跳动 / 穿山甲 SDK（Kelee 同上；注释停用的两条 AND 规则未收录）
+AND, ((DOMAIN-KEYWORD, -ad-), (DOMAIN-SUFFIX, byteimg.com)), REJECT
+AND, ((DOMAIN-KEYWORD, -ttam-), (DOMAIN-SUFFIX, ibyteimg.com)), REJECT
+AND, ((DOMAIN-KEYWORD, ssdk-), (DOMAIN-SUFFIX, pangle.io)), REJECT
+AND, ((DOMAIN-KEYWORD, pangolin), (DOMAIN-SUFFIX, sgsnssdk.com)), REJECT
+AND, ((DOMAIN-KEYWORD, lf), (DOMAIN-KEYWORD, -short.bytetos.com)), REJECT
+AND, ((DOMAIN-KEYWORD, v), (DOMAIN-KEYWORD, -be-pack.pglstatp-toutiao.com)), REJECT
+AND, ((DOMAIN-KEYWORD, sf), (DOMAIN-KEYWORD, -be-pack.pglstatp-toutiao.com)), REJECT
+AND, ((DOMAIN-KEYWORD, s), (DOMAIN-KEYWORD, -fe-scm.pglstatp-toutiao.com)), REJECT
+AND, ((DOMAIN-KEYWORD, sf), (DOMAIN-KEYWORD, -ttcdn-tos.pstatp.com)), REJECT
+AND, ((DOMAIN-KEYWORD, p), (DOMAIN-KEYWORD, -be-pack-sign.pglstatp-toutiao.com)), REJECT
+AND, ((DOMAIN-KEYWORD, sf), (DOMAIN-KEYWORD, -fe-tos.pglstatp-toutiao.com)), REJECT
+AND, ((DOMAIN-KEYWORD, sf), (DOMAIN-KEYWORD, -static.i18n-pglstatp.com)), REJECT
+AND, ((DOMAIN-KEYWORD, if), (DOMAIN-KEYWORD, -analytics.bytescm.com)), REJECT
+AND, ((DOMAIN-KEYWORD, lf), (DOMAIN-KEYWORD, -analytics.bytescm.com)), REJECT
+AND, ((DOMAIN-KEYWORD, ads), (DOMAIN-KEYWORD, normal), (DOMAIN-SUFFIX, zijieapi.com)), REJECT
+AND, ((DOMAIN-KEYWORD, api), (DOMAIN-KEYWORD, -access-), (DOMAIN-SUFFIX, pangle.io)), REJECT
+AND, ((DOMAIN-KEYWORD, api), (DOMAIN-KEYWORD, -log-), (DOMAIN-SUFFIX, pangle.io)), REJECT
+AND, ((DOMAIN-KEYWORD, api), (DOMAIN-KEYWORD, -dual-event-), (DOMAIN-SUFFIX, pangle.io)), REJECT
+AND, ((DOMAIN-KEYWORD, api), (DOMAIN-KEYWORD, pangolin), (DOMAIN-SUFFIX, sgsnssdk.com)), REJECT
+AND, ((DOMAIN-KEYWORD, ads), (DOMAIN-KEYWORD, -normal-lq), (DOMAIN-SUFFIX, zijieapi.com)), REJECT
+DOMAIN, mon.zijieapi.com, REJECT
+DOMAIN, i.snssdk.com, REJECT
+DOMAIN, is.snssdk.com, REJECT
+DOMAIN, bds.snssdk.com, REJECT
+DOMAIN, dm.bytedance.com, REJECT
+DOMAIN, dm.pstatp.com, REJECT
+DOMAIN, dm.toutiao.com, REJECT
+DOMAIN, log.snssdk.com, REJECT
+DOMAIN, s3a.pstatp.com, REJECT
+DOMAIN, sdfp.snssdk.com, REJECT
+DOMAIN, tosv.boe.byted.org, REJECT
+DOMAIN, tosv.byted.org, REJECT
+DOMAIN, extlog.snssdk.com, REJECT
+DOMAIN, mssdk-bu.bytedance.com, REJECT
+DOMAIN, toblog.ctobsnssdk.com, REJECT
+DOMAIN, mssdk.volces.com, REJECT
+DOMAIN, pangolin.snssdk.com, REJECT
+DOMAIN, gromore.pangolin-sdk-toutiao.com, REJECT
+DOMAIN-KEYWORD, -ad-sign.byteimg.com, REJECT
+DOMAIN-KEYWORD, api-access.pangolin-sdk-toutiao, REJECT
+DOMAIN-KEYWORD, log-api.pangolin-sdk-toutiao, REJECT
+DOMAIN-KEYWORD, -ad.byteoversea.com, REJECT
+DOMAIN-KEYWORD, video-cn.snssdk.com, REJECT
+DOMAIN-KEYWORD, asiad.byteactivity, REJECT
+
+[Rewrite]
+# 一、开屏与通用广告接口直接拒绝（返回空 JSON 200；fmz200 豆瓣条目原样转新语法，honue 与 LINUX DO 佐证）
+request if ${url} ~= /^https?:\/\/api\.douban\.com\/v\d\/app_ads\//i then reject_dict(200)
+request if ${url} ~= /^https?:\/\/api\.douban\.com\/b.*\/common_ads\?.*/i then reject_dict(200)
+
+# 二、电影板块市场接口（Kelee DouBan_remove_ads.plugin [Rewrite] 段原样转新语法）
+request if ${url} ~= /^https?:\/\/m\.douban\.com\/rexxar\/api\/v\d\/market\/products\//i then reject_dict(200)
+
+# 三、广告图片直接拒绝（返回 404；fmz200 豆瓣条目原样转新语法）
+request if ${url} ~= /^https?:\/\/img\d\.doubanio\.com\/view\/dale-online\/dale_ad\//i then reject(404)
+
+# 已删除（2026-12-25 11:40，详情页白屏修复）：以下 5 条全走 frodo.douban.com，
+# MITM 这个域名会让书影音详情页的 H2 连接握手失败、正文全空白，已随 frodo 一起移出：
+# frodo.douban.com/api/v\d/erebor/feed_ad、/api/v\d/movie/ad、
+# /api/v\d/home_banner、/api/v\d/search/found_words、/api/v2/movie/banner。
+
+[MITM]
+hostname = api.douban.com, m.douban.com, erebor.douban.com, img*.doubanio.com

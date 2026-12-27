@@ -1,0 +1,57 @@
+#!name=歪麦霸王餐去广告
+#!desc=歪麦霸王餐去广告：拦截开屏及穿山甲广告 SDK 请求。纯域名规则，无需 MITM、无需证书。App 自有接口下发的信息流广告未覆盖（接口未核实，见文件内说明）
+#!author=Muse
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/77/bb/4f/77bb4fd6-0a84-a2c7-cba8-bd3be5c51a9d/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg
+
+# 歪麦霸王餐去广告（Loon 插件，纯 [Rule] 域名拦截，无脚本、无 MITM）
+#
+# 歪麦霸王餐是什么（2026-12-25 核查）：
+# 独立 App：iOS App Store id 1594005716，安卓包名 com.waimaiii.waimaiii，
+# 开发商 外卖名堂（深圳）科技有限公司，官网 www.waimaiii.com，另有微信小程序版。
+# App Store 标注“包含广告”，用户评价提到开屏广告。
+#
+# 拦截依据：
+# 1. fmz200/wool_scripts 的 blockAds.plugin（2026-12-20 版，约 730 款）有“歪麦霸王餐 / 去开屏”条目：
+#    ad.gameley.com、zlsdk.1rtb.net。ad.gameley.com 另见 AWAvenue、AdGuard、SukkaW 广告规则；
+#    1rtb.net 另见 SukkaW Guard 列表。
+# 2. GKD 订阅 issue #2156（2023-11-16）证实歪麦开屏广告走穿山甲 SDK：
+#    开屏 Activity 为 com.sangshen.ad_jg_flutter_sdk.SplashAdActivity，
+#    跳过按钮 id 为 com.byted.pangle:id/tt_splash_skip_btn（com.byted.pangle 即穿山甲）。
+#    穿山甲域名清单取自公开规则项目 douyin-lite、hongguo-shadowrocket、your98k Rule-Hub、mulanshan。
+#
+# 覆盖范围：
+# - 开屏广告：fmz200 两条 + 穿山甲全家域名，请求直接拒绝，广告拉取不到。
+# - 横幅 / 信息流 / 原生广告：如果走同一穿山甲 SDK，同批域名一并覆盖（合理推断，未经实测证实）。
+# 注意：穿山甲是字节通用广告 SDK，以下域名规则对其他 App 的穿山甲广告同样生效，一般无副作用；
+# 广告请求被拒后，个别开屏倒计时黑框可能仍会走完（上游规则项目亦有此说明），属正常现象。
+#
+# 未覆盖（未编造，如实说明）：
+# - App 自有接口（waimaiii.com 后端）下发的信息流 / 横幅广告：接口域名与返回结构未核实，
+#   本机 DNS 无法验证（沙箱解析器对任意域名都返回 198.18.x.x 假地址，包括 google.com），
+#   故未写 MITM 与响应改写脚本。
+# - 除穿山甲外未发现其他广告 SDK 的证据；微信小程序版的广告未覆盖。
+# 补齐办法：在 Loon 里打开请求记录（或抓包），跑一遍 App 首页与信息流，
+# 记下广告请求域名与接口路径，再补 REJECT 规则或对自有接口做响应改写。
+#
+# 说明：本插件没有 .js 文件、不需要兼容层（没有要包装的 QX 脚本），
+# 域名拦截不需要 MITM 解密，所以没有 [MITM]，导入即用；不登录任何账号、不修改账号。
+
+[Rule]
+# 一、歪麦开屏（fmz200 blockAds.plugin 2026-12-20，“歪麦霸王餐 / 去开屏”）
+DOMAIN-SUFFIX, ad.gameley.com, REJECT
+DOMAIN-SUFFIX, zlsdk.1rtb.net, REJECT
+
+# 二、穿山甲 SDK（GKD #2156 证实开屏走穿山甲；域名清单来自 douyin-lite、hongguo-shadowrocket、your98k、mulanshan 公开规则）
+DOMAIN-KEYWORD, pangolin, REJECT
+DOMAIN-SUFFIX, pangle.cn, REJECT
+DOMAIN-SUFFIX, pangle.io, REJECT
+DOMAIN-SUFFIX, pglstatp-toutiao.com, REJECT
+DOMAIN-SUFFIX, ad.toutiao.com, REJECT
+DOMAIN-SUFFIX, adshare.toutiao.com, REJECT
+DOMAIN-SUFFIX, shoppingads.cn, REJECT
+DOMAIN-SUFFIX, zlink.ugsdk.cn, REJECT
+DOMAIN-SUFFIX, ctobsnssdk.com, REJECT
+DOMAIN-KEYWORD, panplayable, REJECT
+DOMAIN, ads3-normal-lf.zijieapi.com, REJECT
+DOMAIN, ads5-normal-lf.zijieapi.com, REJECT
+DOMAIN-KEYWORD, ads-normal, REJECT

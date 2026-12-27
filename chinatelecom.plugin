@@ -1,0 +1,137 @@
+#!name=中国电信去广告
+#!desc=中国电信营业厅去广告：拦截 21CN 广告域名 + MITM 路径级拦截开屏
+#!author=Muse
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/cd/8b/a7/cd8ba720-a9b2-6d93-668d-6cf2b111372d/AppIcon-0-0-1x_U007ephone-0-1-0-sRGB-85-220.png/512x512bb.jpg
+
+# 中国电信去广告 — 合并版（2026-12-25）
+# 规则和去开屏都在一个文件里：[Rule] 拦 21CN 广告域名；[Rewrite]+[MITM] 去开屏。
+#
+# 中国电信营业厅是什么（2026-12-25 核查）：
+# 中国电信-全国统一官方服务平台（中国电信营业厅，欢go），中国电信官方掌上营业厅 App，
+# 查话费、查流量、充值、办套餐、宽带报修都在上面办。官网 www.189.cn。
+# iOS App Store id 513836029，Bundle ID CtClient，最新版 14.0.0；
+# 安卓包名 com.ct.client；
+# 开发商 CHINA TELECOM Corporation Ltd.（中国电信集团有限公司），
+# 安卓厂商登记为中国电信股份有限公司全渠道运营中心。
+#
+# 拦截依据：
+# 1. fmz200/wool_scripts 的 Loon/plugin/blockAds.plugin（2026-12-20 版，8664 行）
+#    “中国电信”条目原样采用：[Rule] 段 4 个 21CN 广告域名 + 2 个广告服务器 IP，
+#    [Rewrite] 段 2 条开屏路径。
+#    原条目：https://raw.githubusercontent.com/fmz200/wool_scripts/main/Loon/plugin/blockAds.plugin
+# 2. GKD 订阅证实 App 内确实有广告：gkd-kit/subscription 的 com.ct.client.ts 有
+#    “浮窗广告”（首页、查询办理页面，关闭按钮 com.ct.client:id/close、ivFloatClose）
+#    与“业务办理-弹窗广告”（OnlineBusinessWebkitActivity，tishi-close 关闭图）；
+#    另一份 GKD 订阅（#667）有“开屏广告”组，2026-12-19 与 2026-12-24 的真机日志里
+#    反复触发。GKD 规则是安卓无障碍点击关闭按钮，不是网络拦截，
+#    只作为“广告真实存在”的旁证；本插件的域名与接口另有来源（第 1 条）。
+#
+# 覆盖范围：
+# - 21CN 广告请求：ad.21cn.com、ad.k.21cn.com、admarket.21cn.com、adshows.21cn.com
+#   及 2 个广告服务器 IP 直接拒绝。
+# - 开屏：cloud.189.cn/include/splash/ 直接返回 404；
+#   zt-app.go189.cn/zt-app/welcome/*Animation（营业厅欢迎开屏动画）返回空白图。
+# - 开屏（新，第 4 轮，响应改写）：capp.189.cn/mobile/pa/queryMiniList 的响应里
+#   删掉疑似开屏的条目（通用关键词过滤，见 chinatelecom-splash.js；没见过真实
+#   结构，可能不生效，待真机验证）。
+#
+# 安全边界（只拦广告，正常业务一律不动）：
+# - [Rule] 只拦 21CN 广告域名与 2 个广告服务器 IP，不碰 189.cn / e.189.cn 等业务域名。
+# - [Rewrite] 两条规则都精确到完整开屏路径，不会命中同一域名下的其他接口。
+# - 本插件不碰会员（不解锁会员），不登录任何账号，不做付费、充值或改账号的操作。
+#
+# 未覆盖（未编造，如实说明）：
+# - 首页浮窗广告与业务办理弹窗广告：GKD 靠点关闭按钮处理，无网络接口来源，
+#   纯规则拦不到；想去掉只能靠 GKD / 李跳跳类点击跳过工具。
+# - 第三方广告 SDK（穿山甲、优量汇、快手等）：未见针对中国电信营业厅的公开来源，
+#   未收录；如开屏走第三方 SDK，本插件拦不到。
+# - 天翼云盘 App 的开屏（api.cloud.189.cn/guns/img/recommendedPosition、
+#   getOpenscreenBanners）：fmz200 里是另一 App（天翼云盘）的条目，未收录。
+# - 统计/推送/崩溃上报类未拦，与去广告无关。
+#
+# 风险（实话实说）：
+# - 未在真机上验证。fmz200 条目未标日期，App 更新后接口可能已变；
+#   如装上后开屏还在，或 App 打不开/加载异常，先在 Loon 里关掉本插件再试。
+# - cloud.189.cn/include/splash/ 按 fmz200 归属是中国电信条目，实际是天翼云盘域名
+#   下的开屏路径（同属电信系）；营业厅 App 自己的开屏是 zt-app.go189.cn 那条。
+# - 开屏可能已缓存到本地：装插件后需把 App 从后台彻底划掉再冷启动，
+#   否则缓存的开屏还会再出现一次。
+# - App 更新后可能加证书钉扎导致 MITM 失效。
+#
+# 2026-12-25 抓包复核（开屏还在的原因，loon_request_list 最近 30 分钟 100 条记录）：
+# - 冷启动（10:57:23–10:57:44）App 只请求 appgo*.189.cn 网关：appgoadsz、appgoadhd、
+#   appgosz、appgohd、appgologinsz、appgologinhd、appgologin、appfuwusz、appkefusz、
+#   appupdates、capp.189.cn，以及 img.189.cn、w.189.cn；30 分钟内没有任何一条请求
+#   cloud.189.cn 或 zt-app.go189.cn，全域名 keyword 搜 splash/welcome/Animation
+#   也没有任何 189.cn 的开屏接口（只命中哔哩哔哩、拼多多、小红书的开屏）。
+# - 本插件之前没命中的原因：MITM 只写了 cloud.189.cn、zt-app.go189.cn，
+#   而营业厅 App（CtClient 14.0.0）根本不请求这两个域名；[Rule] 的 21CN 域名
+#   也从未被请求。fmz200 的“中国电信”条目已过时（当前版仍是这两条，无更新），
+#   网上也没有更新的营业厅开屏接口来源。
+# - 开屏的真实来源（已核实）：开屏走 App 自有广告网关 appgoadsz/appgoadhd
+#   （冷启动时多次 6–14KB 下载，应为广告配置 JSON）+ 图片站 w.189.cn（204KB）
+#   / img.189.cn；全部 TLS 加密、不在 MITM 里，看不到 URL，无法写精确路径规则。
+#   cloud.189.cn 的请求是天翼云盘 App 的（/api/portal/listClients.action、/web），
+#   与营业厅开屏无关；zt-app.go189.cn 30 分钟内 0 条记录。
+# - 缓存还是实时下发：记录上无法完全区分。冷启动每次都从广告网关拉配置，
+#   实时下发的可能性大；但开屏图也可能早已缓存在本机。决定性测试：清 App 缓存
+#   或重装后冷启动——还在就是实时下发，没了就是缓存。
+# - 下一步（2026-12-25 11:15 已执行）：用户确认清缓存后开屏还在，说明是实时下发。
+#   已把图片站 img.189.cn、w.189.cn 加进 MITM（只解密图片站，不走登录/支付，
+#   风险较低），待用户冷启动一次后抓开屏图片的真实 URL，再补一条精确拒绝规则。
+#   appgo*.189.cn 是主网关（登录、账号、支付都在同一网关族），加进 MITM 可能
+#   触发证书钉扎导致登录/支付出问题，不要加。
+# - 2026-12-25 11:18 抓包复核（用户冷启动后开屏还在）：MITM 已生效，img/w 两个站
+#   的 URL 全看到了，但开屏图不在其中——img.189.cn 全是 App 界面小图标，
+#   w.189.cn 42 张图全是首页轮播/横幅用的小图与方形图（最大 1080x720），一张
+#   竖版全屏图都没有。开屏图另有来源：冷启动时间线显示，appgoadhd 广告网关
+#   拉完配置后，capp.189.cn 紧接着下载了一个 113,599 字节的文件（另一次 6KB），
+#   时间点正好是开屏出现时，开屏图很可能就走 capp.189.cn。
+# - 2026-12-25 11:19 已执行：把 capp.189.cn 加进 MITM（第一方 App 内容站，
+#   不是纯图片站，风险比 img/w 高一级；如 App 对它做了证书钉扎，MITM 会失败，
+#   届时从记录里能看到，立即撤掉），待用户再冷启动一次，抓开屏图真实 URL。
+# - 另：GKD 订阅 #667 在 2026-12-20、2026-12-23 两次触发中国电信开屏广告，
+#   证实开屏是带“跳过”按钮的原生开屏；但 GKD 是安卓无障碍点击，iOS 上没有对应办法。
+#
+# 2026-12-25 第 4 轮（响应改写脚本，queryMiniList）：
+# - 用户再冷启动后开屏还在，capp.189.cn 走 MITM 能看到 URL，真实接口已确认：
+#   POST https://capp.189.cn:443/mobile/pa/queryMiniList（响应 106,806 字节，
+#   content-type text/plain;charset=UTF-8，gzip，约 106KB 的 JSON，推测是首页
+#   mini 条目列表，开屏很可能是其中一条）；另有 POST queryApiTicket（556 字节）
+#   与 GET .../queryApiTicket/cxa5t5xzXwZM/（308 字节），与开屏无关，别动。
+# - 请求记录工具 loon_request_get 不返回响应体，没人见过 queryMiniList 的真实
+#   JSON 结构；脚本（chinatelecom-splash.js）不能假设字段名，只能用通用开屏
+#   标记做关键词过滤：键名 /splash/i、字符串值 /splash|开屏|启动页/i、type /
+#   position 类字段的开屏含义值。可能不生效，生效与否靠真机验证。
+# - appgo*.189.cn 是主网关（登录、账号、支付都在同一网关族），不要碰，不要加进 MITM。
+#
+# 说明：响应改写沿用旧式 [Script] http-response 写法——本机 Loon（3.5.5 / 1037）的
+# 校验器不接受新语法 response … then script(…)（报“不支持 action script”，
+# 阿里巴巴/堆糖合并版已验证过这个坑）；[Rewrite] 里只写 reject 类规则。
+
+[Rule]
+# 一、21CN 广告域名与广告服务器 IP（fmz200 中国电信条目原样采用；21CN 为中国电信旗下网站）
+DOMAIN, ad.21cn.com, REJECT
+DOMAIN, ad.k.21cn.com, REJECT
+DOMAIN, admarket.21cn.com, REJECT
+DOMAIN, adshows.21cn.com, REJECT
+IP-CIDR, 122.229.8.47/32, REJECT, no-resolve
+IP-CIDR, 122.229.29.89/32, REJECT, no-resolve
+
+[Rewrite]
+# 一、开屏直接拒绝（fmz200 中国电信条目原样转新语法）
+# cloud.189.cn/include/splash/：开屏页引用，返回 404
+request if ${url} ~= /^https?:\/\/cloud\.189\.cn\/include\/splash\//i then reject(404)
+# zt-app.go189.cn/zt-app/welcome/*Animation：营业厅欢迎开屏动画，返回空白图
+request if ${url} ~= /^https?:\/\/zt-app\.go189\.cn\/zt-app\/welcome\/.*?Animation/i then reject_img(200)
+
+[Script]
+# 二、开屏配置响应改写（自写最小脚本 chinatelecom-splash.js；只改 queryMiniList 一条接口）
+# 注意：本机 Loon 的校验器不接受新语法 response … then script(…)（报“不支持 action script”），
+# 所以响应改写沿用旧式 [Script] http-response 写法（已校验通过），与 [Rewrite] 混用无碍。
+# 两条写法的区别只是端口：请求记录里看到的真实 URL 带 :443，Loon 也可能去掉默认端口，两个都写上。
+http-response ^https?:\/\/capp\.189\.cn\/mobile\/pa\/queryMiniList script-path=https://raw.githubusercontent.com/wesqaq7/1oon-plugins/main/chinatelecom-splash.js, requires-body=true, timeout=60, tag=电信开屏
+http-response ^https?:\/\/capp\.189\.cn:443\/mobile\/pa\/queryMiniList script-path=https://raw.githubusercontent.com/wesqaq7/1oon-plugins/main/chinatelecom-splash.js, requires-body=true, timeout=60, tag=电信开屏
+
+[MITM]
+hostname = cloud.189.cn, zt-app.go189.cn, img.189.cn, w.189.cn, capp.189.cn

@@ -1,0 +1,88 @@
+#!name=腾讯视频去开屏广告
+#!desc=腾讯视频去开屏广告：拦截广点通开屏素材与广告平台请求。纯域名规则，无需 MITM、无需证书。开屏配置接口与新版开屏二进制通道需 MITM 脚本处理，未覆盖（见文件内说明）
+#!author=Muse
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/29/bd/0e/29bd0e64-5b83-4e5d-e3ca-bc01b4381cbb/AppIcon-0-0-1x_U007epad-0-1-0-0-sRGB-85-220.png/512x512bb.jpg
+
+# 腾讯视频去开屏广告（Loon 插件，纯 [Rule] 域名拦截，无脚本、无 MITM）
+#
+# 腾讯视频是什么（2026-12-25 核查）：
+# 腾讯旗下视频 App：安卓包名 com.tencent.qqlive，iOS（含 iPad）亦有上架。
+# 开屏广告真实存在：GKD 订阅（gkd-kit/subscription 及 AIsouler/GKD_subscription）
+# 长期维护腾讯视频的“开屏广告”点击跳过规则；LINUX DO 也有用户讨论 Loon 去腾讯视频开屏。
+# 注意：GKD 规则是安卓无障碍点击“跳过”按钮，不是网络拦截，提供不了域名，本插件的域名另有来源。
+#
+# 拦截依据：
+# 1. fmz200/wool_scripts 的 blockAds.plugin（2026-12-20 版，约 730 款）“腾讯视频”条目
+#    （hostname = vv.video.qq.com；条目里的规则是旧版 QX 重写语法、现已注释，但主机名就是证据）：
+#    开屏广告素材走腾讯广告 CDN：defaultts.tc.qq.com、vmind.qqvideo.tc.qq.com、
+#    finderpdd.video.qq.com、apd-vlive.apdcdn.tc.qq.com（另有 apd-*.v.smtcdns.com 模式化主机，
+#    纯域名规则无法安全表达，未收录，见“未覆盖”）。
+#    同一条目还指出开屏配置接口在 vv.video.qq.com/(diff|get)vmind，需路径级拦截。
+# 2. Hey-sayiwanna/TencentSports-Surge 的 TencentSportsAdBlock.plugin（v1.6.0，2026-12-18）：
+#    同属腾讯视频系、共用广点通开屏 SDK，其 [Rule] 以域名方式拦截开屏素材与网关：
+#    pgdt.gtimg.cn、pgdt.ugdtimg.com、adsmind.gdtimg.com、adsmind.ugdtimg.com、qzs.gdtimg.com、
+#    iacc.stgw.qq.com；其更新日志明说“补齐广点通开屏素材域名（pgdt.gtimg.cn、adsmind.gdtimg.com 等）
+#    与 iacc.stgw.qq.com 的规则，Loon 单装本插件不再漏开屏素材”。
+#    该项目同时说明：新版开屏走 iacc.qq.com 二进制通道，需 MITM + 二进制脚本处理；
+#    fairplay.l.qq.com 是 VIP 视频 DRM 授权，绝不能拦。
+# 3. 优量汇（广点通）广告平台域名 gdt.qq.com：LINUX DO 用户分享的腾讯视频去开屏规则单
+#    （DOMAIN-SUFFIX, gdt.qq.com）+ xinggsf/Adblock-Plus-Rule 的 mv.txt 深度解析
+#    （“gdt.qq.com | Tencent ad platform”，腾讯视频目标域名之一）。
+# 4. SSP 广告投放域名 ssp.qq.com：xinggsf/Adblock-Plus-Rule mv.txt 腾讯视频目标域名之一
+#    （SSP = 广告供应方平台；mv.txt 另有 SSPAd.prototype.loadAd 置空规则）。
+# 5. 贴片广告接口 lives.l.qq.com：腾讯云开发者社区文章《如何用技术手段“干掉”优酷、腾讯视频
+#    App 里讨厌的广告？》（Charles 抓包分析）指出 lives.l.qq.com 返回的 JSON 就是广告数据，
+#    屏蔽它即可跳过贴片广告；Hey-sayiwanna 2026-12-18 版插件仍以重写方式放空 *.l.qq.com
+#    （fairplay 除外），是同一结论的当前佐证。
+#
+# 覆盖范围：
+# - 开屏广告：广点通开屏素材域名（第 2 条）+ 腾讯广告素材 CDN（第 1 条）+ 开屏网关
+#   iacc.stgw.qq.com + 广告平台 gdt.qq.com，素材与配置请求被拒，广告拉取不到。
+# - 视频播放前贴片广告：lives.l.qq.com（第 5 条）。
+# - 首页信息流 / 横幅 / 原生广告：走广点通（gdt.qq.com）或 SSP（ssp.qq.com）的部分一并覆盖；
+#   走 App 自有接口下发的则不在本插件覆盖内（未核实接口，未编造）。
+# 注意：广告请求被拒后，个别开屏倒计时黑框或底部白条可能仍会走完/残留（上游项目亦有此说明，
+# 属正常现象；腾讯体育同类悬赏里提到 iPad 版“底部会白屏闪一下”）。
+#
+# 未覆盖（未编造，如实说明）：
+# - 开屏配置接口 vv.video.qq.com/getvmind、diffvmind：与正片元数据同域（vv.video.qq.com
+#   还负责 getvinfo 等正常接口），整域拦掉会断正常播放，只能做路径级拦截或响应改写，需 MITM。
+# - 新版开屏二进制通道 iacc.qq.com：Hey-sayiwanna 以 MITM + 二进制脚本接管，纯域名整域拦掉
+#   有未知副作用风险，未收录；想彻底覆盖需走该项目的 MITM 脚本方案。
+# - apd-*.v.smtcdns.com（fmz200 条目中的模式化广告 CDN 主机）：DOMAIN-SUFFIX, v.smtcdns.com
+#   会误伤该 CDN 下的非广告内容，未收录。
+# - 共用域名未拦：fairplay.l.qq.com（VIP DRM 授权，拦了会员播不了）、config.ab.qq.com
+#   （腾讯视频也在用的配置接口，需按 UA 区分处理）、appcfg.v.qq.com 等。
+# - 统计/埋点类域名（mtrace.qq.com、btrace.qq.com、h.trace.qq.com、rqd.qq.com、snowflake.qq.com、
+#   mazu.m.qq.com、oth.eve.mdt.qq.com、oth.str.mdt.qq.com 等）未拦：它们只是上报，与去开屏无关。
+# - LINUX DO 规则单里未经佐证的几条（dp3.qq.com、info4/info6.video.qq.com、
+#   ios.video.mpush.qq.com、api-adservices.apple.com）未收录：单一用户分享、无其他来源佐证，
+#   且 info 类接口可能承载正常视频信息。
+# 补齐办法：想彻底去开屏，需 MITM + 脚本方案，可参考 Hey-sayiwanna/TencentSports-Surge
+# （其 iacc 脚本注明“同步兼容腾讯视频 JCE 去广告”）；或在 Loon 里开请求记录跑一遍腾讯视频冷启动，
+# 记下开屏请求域名与接口路径，再补 REJECT 规则或做响应改写。
+#
+# 说明：本插件没有 .js 文件、不需要兼容层（没有要包装的 QX 脚本），
+# 域名拦截不需要 MITM 解密，所以没有 [MITM]，导入即用；不登录任何账号、不修改账号。
+
+[Rule]
+# 一、广点通（优量汇）广告平台与开屏素材（Hey-sayiwanna v1.6.0 [Rule]；LINUX DO；xinggsf mv.txt）
+DOMAIN-SUFFIX, gdt.qq.com, REJECT
+DOMAIN, pgdt.gtimg.cn, REJECT
+DOMAIN, pgdt.ugdtimg.com, REJECT
+DOMAIN, adsmind.gdtimg.com, REJECT
+DOMAIN, adsmind.ugdtimg.com, REJECT
+DOMAIN, qzs.gdtimg.com, REJECT
+
+# 二、腾讯广告素材 CDN（fmz200 blockAds.plugin 2026-12-20“腾讯视频”条目）
+DOMAIN, defaultts.tc.qq.com, REJECT
+DOMAIN, vmind.qqvideo.tc.qq.com, REJECT
+DOMAIN, finderpdd.video.qq.com, REJECT
+DOMAIN, apd-vlive.apdcdn.tc.qq.com, REJECT
+
+# 三、开屏网关与 SSP 广告投放（Hey-sayiwanna v1.6.0；xinggsf mv.txt）
+DOMAIN, iacc.stgw.qq.com, REJECT
+DOMAIN-SUFFIX, ssp.qq.com, REJECT
+
+# 四、视频播放前贴片广告（腾讯云开发者社区 Charles 抓包文章；Hey-sayiwanna 2026-12-18）
+DOMAIN, lives.l.qq.com, REJECT
