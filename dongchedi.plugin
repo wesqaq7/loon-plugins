@@ -1,18 +1,66 @@
 #!name=懂车帝去广告
-#!desc=懂车帝去广告：拦截穿山甲广告 SDK、广告图片与埋点域名。
+#!desc=懂车帝去广告：拦截开屏广告与广告素材域，清理首页/文章/搜索信息流广告。
 #!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/87/57/ed/8757ed2f-7518-8a61-7c19-e34ef49b3a94/DCDAppIcon-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg
 #!author=奶龙
 
+# 规则来源：ashun520/loon-rules 的 Dongchedi.plugin v6（规则参考 xiaomaoJT/QxScript），
+# 由奶龙改编：脚本改走本仓库托管的固定版本，MITM 按本机实测的接口主机收窄，
+# 并补了本机请求记录里确认的埋点/广告域名。描述里不写那行提示。
+
 [Rule]
+# 懂车帝开屏广告视频素材专用域名（与内容视频域分离）
+DOMAIN,v26-dcar-ad.dcarvod.com,REJECT
+# 同一广告素材桶的版本/前缀变化兜底；只匹配带 -ad.dcarvod.com 的主机，不拦截普通内容桶
+DOMAIN-KEYWORD,-ad.dcarvod.com,REJECT
+# QUIC 定向兜底：仅阻断上述已确认广告素材主机的 QUIC，不全局禁用其他 App 的 QUIC
+AND,((DOMAIN,v26-dcar-ad.dcarvod.com),(PROTOCOL,QUIC)),REJECT
+
+# 第三方广告曝光与点击监测（跨 App 通用监测服务）
+DOMAIN-SUFFIX,miaozhen.com,REJECT
+DOMAIN-SUFFIX,ctrmi.cn,REJECT
+DOMAIN-SUFFIX,gridsumdissector.com,REJECT
+# 第三方曝光/点击监测域的 QUIC 定向阻断
+AND,((DOMAIN-SUFFIX,miaozhen.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,ctrmi.cn),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,gridsumdissector.com),(PROTOCOL,QUIC)),REJECT
+
+# 强制 API 走 TCP，否则 HTTP/3 流量无法被 MITM 重写
+AND,((DOMAIN-SUFFIX,dcarapi.com),(PROTOCOL,QUIC)),REJECT
+
+# 字节数据埋点/上报域：必须在 TLS 前 REJECT（不会被 MITM 解密，WebView 不会弹证书告警）
+DOMAIN-SUFFIX,datasail-cn-beijing.dcarapi.com,REJECT
+
+# 第三方广告 SDK（穿山甲）：开屏若改由 SDK 投放，配置接口在自家域、素材与投放走这里
+DOMAIN-SUFFIX,pangle.io,REJECT
 DOMAIN-SUFFIX,pangolin-sdk-toutiao.com,REJECT
 DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com,REJECT
 DOMAIN-SUFFIX,pangolin-sdk-toutiao1.com,REJECT
+AND,((DOMAIN-SUFFIX,pangle.io),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,pangolin-sdk-toutiao.com),(PROTOCOL,QUIC)),REJECT
+
+# 本机请求记录里确认的埋点/广告域名（2026-12-28 实测）
 DOMAIN,p3-ad-sign.byteimg.com,REJECT
 DOMAIN-SUFFIX,toblog.ctobsnssdk.com,REJECT
 DOMAIN,log-hl.snssdk.com,REJECT
 DOMAIN-SUFFIX,apmplus.volces.com,REJECT
 DOMAIN-SUFFIX,mssdk.volces.com,REJECT
-DOMAIN-SUFFIX,miaozhen.com,REJECT
+
+[Rewrite]
+
+# ===== 首页信息流：去掉“广告”标签条目、节目卡与视频详情卡 =====
+^https?:\/\/[a-zA-Z0-9.-]*dcarapi\.com\/motor\/stream_entrance\/get_feed(\/|\?|$) response-body-json-jq '. as $o | try (if (.data|type) == "array" then .data |= map(select((((.info // {}).label? // "") != "广告") and (((.info // {}).title_prefix? // "") != "节目") and ((((.info // {}) | has("video_detail_info"))) | not))) else . end) catch $o'
+
+# ===== 文章详情：去掉广告位、购车卡片、推荐与分享模块 =====
+^https?:\/\/[a-zA-Z0-9.-]*dcarapi\.com\/motor\/information\/api\/full(\/|\?|$) response-body-json-jq '. as $o | try (if (.data|type) == "object" then del(.data.content_attitude, .data.motor_material_car_info, .data.ordered_info, .data.share_info) else . end) catch $o'
+
+# ===== 搜索页：清空顶部推广提醒 =====
+^https?:\/\/[a-zA-Z0-9.-]*dcarapi\.com\/motor\/searchpage\/launcher\/main\/v1(\/|\?|$) response-body-json-jq '. as $o | try (if (.data|type) == "object" then .data.more_remind = {} else . end) catch $o'
+
+[Script]
+# 开屏配置 / 悬浮挂件：返回结构合法的空数据，避免 reject 导致 App 回退或解析异常
+http-response ^https?:\/\/api\.dcarapi\.com\/motor\/(?:.*\/)?(?:ad|ads|advert|advertise|splash|splashad|screen|screens|startup|launch|brand|opening|get_feed_widget|get_splash)(\/|\?|$) requires-body=1,script-path=https://raw.githubusercontent.com/wesqaq7/1oon-plugins/main/dongchedi-cleaner.js, max-size=10485760, timeout=30, tag=懂车帝广告清洗
 
 [MITM]
-hostname = *.dcarapi.com
+# 只解密本机实测的 API 主机。懂车帝「发现」等页面是 WebView(H5)，同样在 *.dcarapi.com 子域；
+# 通配解密会让 WebView 证书校验失败（页面白屏/加载失败），所以不能通配。
+hostname = api.dcarapi.com, api5-normal-sinfonlinec.dcarapi.com, api5-normal-sinfonlineb.dcarapi.com, api3-normal-sinfonlineb.dcarapi.com
