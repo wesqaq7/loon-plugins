@@ -15,4 +15,4 @@ DOMAIN-SUFFIX,mssdk.volces.com,REJECT
 DOMAIN-SUFFIX,miaozhen.com,REJECT
 
 [MITM]
-*.dcarapi.com
+hostname = *.dcarapi.com
