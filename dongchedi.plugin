@@ -13,3 +13,6 @@ DOMAIN,log-hl.snssdk.com,REJECT
 DOMAIN-SUFFIX,apmplus.volces.com,REJECT
 DOMAIN-SUFFIX,mssdk.volces.com,REJECT
 DOMAIN-SUFFIX,miaozhen.com,REJECT
+
+[MITM]
+*.dcarapi.com
