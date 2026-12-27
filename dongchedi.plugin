@@ -1,0 +1,15 @@
+#!name=懂车帝去广告
+#!desc=懂车帝去广告：拦截穿山甲广告 SDK、广告图片与埋点域名。纯域名规则，无需 MITM、无需证书。
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/87/57/ed/8757ed2f-7518-8a61-7c19-e34ef49b3a94/DCDAppIcon-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg
+#!author=奶龙
+
+[Rule]
+DOMAIN-SUFFIX,pangolin-sdk-toutiao.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao1.com,REJECT
+DOMAIN,p3-ad-sign.byteimg.com,REJECT
+DOMAIN-SUFFIX,toblog.ctobsnssdk.com,REJECT
+DOMAIN,log-hl.snssdk.com,REJECT
+DOMAIN-SUFFIX,apmplus.volces.com,REJECT
+DOMAIN-SUFFIX,mssdk.volces.com,REJECT
+DOMAIN-SUFFIX,miaozhen.com,REJECT
