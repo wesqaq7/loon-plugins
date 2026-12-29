@@ -1,0 +1,18 @@
+#!name=Bybit 分流
+#!desc=Bybit 走韩国手动策略：bybit.com 与 bybit.biz 全域名分流，纯规则、无脚本、无 MITM。
+#!author=Muse
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2c/20/c9/2c20c959-68bf-5d4f-2b56-20ebec1dfd93/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg
+
+# Bybit 分流（Loon 插件，纯 [Rule] 域名分流，无脚本、无 MITM）
+#
+# 依据：2026-12-30 查用户手机请求记录，最近 50 条 Bybit 相关请求：
+# - api2.bybit.com、www.bybit.com、bybit.com 走 FINAL → 全球手动策略（当时选中日本 03）
+# - api3.bybit.biz 46 次，走 GEOIP,cn,DIRECT（CN REGION 订阅规则，IP 解析为国内）
+# 两条 DOMAIN-SUFFIX 覆盖上述全部域名；bybit.com 另覆盖 api.bybit.com、stream.bybit.com 等子域。
+# 不含 MITM，不解密流量，只做分流。
+# 注意：韩国手动策略当前选中 🇰🇷 KOR 韩国 01（共 2 个节点，均为 LinkCube），
+# 如需换节点在 Loon 里点韩国手动策略手动切换。
+
+[Rule]
+DOMAIN-SUFFIX,bybit.com,韩国手动策略
+DOMAIN-SUFFIX,bybit.biz,韩国手动策略
